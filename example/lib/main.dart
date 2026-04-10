@@ -22,7 +22,7 @@ void main() {
 
     //assert
     expect(testController.model.count, 1);
-    expect(testController.emittedOutEvents, isEmpty);
+    expect(testController.emittedGlobalEvents, isEmpty);
   });
 
   test('increment sequence', () async {
@@ -38,6 +38,6 @@ void main() {
 
     //assert
     expect(testController.model.count, 2);
-    expect(testController.emittedOutEvents, isEmpty);
+    expect(testController.emittedGlobalEvents, isEmpty);
   });
 }

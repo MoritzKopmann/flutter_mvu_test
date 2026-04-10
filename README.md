@@ -37,8 +37,9 @@ Wraps `ModelController<T>` to provide:
 
 - **`dispatch(Event<T> event)`**: Triggers an event and awaits the next state emission.
 - **`batchDispatch(List<Event<T>> events)`**: Fire multiple events, await a specified number of state updates.
+- **`dispatchGlobalEvent(GlobalEvent)`**: Puts a global event on the queue and awaits the resulting state update — useful for testing controllers with a `GlobalEventConsumer`.
 - **`triggeredEvents`**: A list of all events passed to the controller (in dispatch or direct trigger).
-- **`emittedOutEvents`**: Captures all `OutEvent<T>` instances emitted by the model.
+- **`emittedGlobalEvents`**: Captures all `GlobalEvent` instances emitted by the model.
 - **`autoDispose`**: Automatically disposes the controller after dispatch by default (toggle via constructor).
 
 ### API Reference
@@ -51,8 +52,8 @@ class TestModelController<T extends Object> extends ModelController<T> {
   /// List of all events that have been triggered.
   List<Event> get triggeredEvents;
 
-  /// List of all OutEvent<T> emitted during dispatch.
-  List<OutEvent> get emittedOutEvents;
+  /// List of all GlobalEvents emitted during dispatch.
+  List<GlobalEvent> get emittedGlobalEvents;
 
   /// Constructs a TestModelController with an initial model.
   TestModelController(
@@ -70,6 +71,13 @@ class TestModelController<T extends Object> extends ModelController<T> {
   Future<void> batchDispatch(
     List<Event<T>> events, {
     int? returnAfterEvents,
+  });
+
+  /// Put a GlobalEvent on the queue and await [returnAfterEvents] state updates.
+  /// Useful for integration-testing controllers with a GlobalEventConsumer.
+  Future<void> dispatchGlobalEvent(
+    GlobalEvent globalEvent, {
+    int returnAfterEvents = 1,
   });
 }
 ```
@@ -125,28 +133,59 @@ test('batch dispatch applies events in order', () async {
 });
 ```
 
-### 3️⃣ OutEvent Assertion
+### 3️⃣ Dispatching a GlobalEvent to a Consumer
+
+```dart
+class CounterModel { int count = 0; }
+
+class CountReset extends GlobalEvent {}
+
+class CounterConsumer implements GlobalEventConsumer<CounterModel> {
+  @override
+  void processGlobalEvent(GlobalEvent event, triggerEvent) {
+    if (event is CountReset) triggerEvent(ResetCountEvent());
+  }
+}
+
+class ResetCountEvent implements Event<CounterModel> {
+  @override
+  void updateModel(CounterModel model, _, __) => model.count = 0;
+}
+
+test('global event resets counter via consumer', () async {
+  final controller = TestModelController(
+    CounterModel()..count = 5,
+    globalEventConsumer: CounterConsumer(),
+  );
+
+  await controller.dispatchGlobalEvent(CountReset());
+
+  expect(controller.model.count, 0);
+});
+```
+
+### 4️⃣ GlobalEvent Assertion
 
 ```dart
 class ChildModel { /*…*/ }
-class ChildDidSomething extends OutEvent<ChildModel> {
+class ChildDidSomething extends GlobalEvent {
   final String message;
   ChildDidSomething(this.message);
 }
 
-class EmitOutEvent implements Event<ChildModel> {
+class EmitGlobalEvent implements Event<ChildModel> {
   @override
-  void updateModel(ChildModel model, _, triggerOut) {
-    triggerOut(ChildDidSomething('test'));
+  void updateModel(ChildModel model, _, triggerGlobalEvent) {
+    triggerGlobalEvent(ChildDidSomething('test'));
   }
 }
 
-test('captures OutEvent emissions', () async {
+test('captures GlobalEvent emissions', () async {
   final controller = TestModelController(ChildModel());
 
-  await controller.dispatch(EmitOutEvent());
+  await controller.dispatch(EmitGlobalEvent());
 
-  expect(controller.emittedOutEvents, contains(isA<ChildDidSomething>()));
+  expect(controller.emittedGlobalEvents, contains(isA<ChildDidSomething>()));
 });
 ```
 

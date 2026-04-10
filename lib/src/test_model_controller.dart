@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_mvu/flutter_mvu.dart';
+import 'package:flutter_mvu/src/global_event_queue.dart';
 
 /// A helper that wraps ModelController and exposes a
 /// `dispatch()` method returning a Future that completes
@@ -11,16 +12,16 @@ class TestModelController<T extends Object> extends ModelController<T> {
   bool autoDispose;
 
   List<Event> _triggeredEvents = [];
-  List<OutEvent> _emittedOutEvents = [];
+  List<GlobalEvent> _emittedGlobalEvents = [];
 
   /// All events that have been passed into [triggerEvent].
   List<Event> get triggeredEvents => _triggeredEvents;
 
-  /// All [OutEvent]s that have been emitted by [outEventStream].
+  /// All [GlobalEvent]s that have been emitted via [GlobalEventQueue].
   ///
   /// Captured so tests can assert on side-effects emitted
   /// by the controller.
-  List<OutEvent> get emittedOutEvents => _emittedOutEvents;
+  List<GlobalEvent> get emittedGlobalEvents => _emittedGlobalEvents;
 
   @override
   void triggerEvent(Event<T> event) {
@@ -33,14 +34,31 @@ class TestModelController<T extends Object> extends ModelController<T> {
   /// [autoDispose] controls whether the controller should
   /// automatically call [dispose] after dispatching events.
   /// Defaults to true.
-  TestModelController(super.initialModel, {this.autoDispose = true}) {
-    outEventStream.listen((outEvent) => _emittedOutEvents.add(outEvent));
+  TestModelController(super.initialModel,
+      {this.autoDispose = true, super.globalEventConsumer}) {
+    GlobalEventQueue.globalEventStream
+        .listen((globalEvent) => _emittedGlobalEvents.add(globalEvent));
   }
 
   /// Dispatch an [event] and return a Future that completes
   /// when the [stream] emits the updated state.
   Future<void> dispatch(Event<T> event, {int returnAfterEvents = 1}) async {
-    batchDispatch([event], returnAfterEvents: returnAfterEvents);
+    await batchDispatch([event], returnAfterEvents: returnAfterEvents);
+  }
+
+  /// Puts [globalEvent] onto the [GlobalEventQueue] and returns a Future
+  /// that completes after [returnAfterEvents] state emissions.
+  ///
+  /// Useful for integration-testing a controller that has a
+  /// [GlobalEventConsumer] wired up: fire a global event and assert on
+  /// the resulting model state.
+  Future<void> dispatchGlobalEvent(GlobalEvent globalEvent,
+      {int returnAfterEvents = 1}) async {
+    final sub = stream.take(returnAfterEvents).listen((_) {});
+    GlobalEventQueue.globalEventSink.add(globalEvent);
+    await sub.asFuture<void>();
+    await sub.cancel();
+    if (autoDispose) super.dispose();
   }
 
   /// Triggers [events] in order, awaits the next
