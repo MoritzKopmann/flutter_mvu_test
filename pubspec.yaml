@@ -16,4 +16,5 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   test: ^1.20.0
+  flutter_lints: ^6.0.0
   # Add any mocking or fixture libs here if you want
